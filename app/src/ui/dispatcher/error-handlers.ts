@@ -24,6 +24,21 @@ import {
   ISecretScanResult,
 } from '../secret-scanning/push-protection-error-dialog'
 import { coerceToString } from '../../lib/git/coerce-to-string'
+import {
+  ILockProbe,
+  LockLogAction,
+  appendLockLog,
+  canAutoClear,
+  describeGitCommand,
+  getAutoClearStaleLocks,
+  lockLogEntry,
+  parseLockFilePath,
+  probeLockFile,
+  removeLockFile,
+} from '../../lib/git/lock-file'
+import { sleep } from '../../lib/promise'
+import { BannerType } from '../../models/banner'
+import * as Path from 'path'
 
 /** An error which also has a code property. */
 interface IErrorWithCode extends Error {
@@ -603,6 +618,132 @@ export async function discardChangesHandler(
   })
 
   return null
+}
+
+/**
+ * When an operation last ran itself again past a lock, by lock path. A lock
+ * that's back within LockRetryCooldownMs (something keeps taking it) gets
+ * asked about instead, so it can't retry in a loop.
+ */
+const lockRetries = new Map<string, number>()
+const LockRetryCooldownMs = 10_000
+
+/**
+ * How long to wait before looking again at a lock a git process still holds:
+ * most are one of our own status refreshes, about to finish.
+ */
+const LockSettleMs = 1500
+
+function claimLockRetry(lockPath: string): boolean {
+  const now = Date.now()
+  const last = lockRetries.get(lockPath)
+  if (last !== undefined && now - last < LockRetryCooldownMs) {
+    return false
+  }
+  lockRetries.set(lockPath, now)
+  return true
+}
+
+/**
+ * Handler for an operation that failed because a git lock file was in the way
+ * ("Unable to create '…/index.lock': File exists"). Looks at whether anything
+ * still owns the lock (lib/git/lock-file), then runs the operation again if
+ * the lock is already gone, clears a stale one unasked if the user turned that
+ * on in Settings → Automation, or asks. Every run-in goes in the lock log, so a
+ * lock that keeps coming back can be traced to what leaves it.
+ */
+export async function gitLockFileHandler(
+  error: Error,
+  dispatcher: Dispatcher
+): Promise<Error | null> {
+  const e = asErrorWithMetadata(error)
+  if (e === null) {
+    return error
+  }
+
+  const gitError = asGitError(e.underlyingError)
+  if (gitError === null) {
+    return error
+  }
+
+  const { repository, retryAction, backgroundTask } = e.metadata
+  if (!(repository instanceof Repository)) {
+    return error
+  }
+
+  const lockPath = parseLockFilePath(
+    coerceToString(gitError.result.stderr),
+    repository.path
+  )
+  if (lockPath === null) {
+    return error
+  }
+
+  const operation = describeGitCommand(gitError.args)
+  const record = (probe: ILockProbe, action: LockLogAction) =>
+    appendLockLog(lockLogEntry(repository.name, probe, operation, action))
+
+  try {
+    let probe = await probeLockFile(lockPath, repository.path)
+
+    // Background tasks fail silently (backgroundTaskHandler); just note it.
+    if (backgroundTask) {
+      record(probe, 'background')
+      return error
+    }
+
+    if (probe.verdict === 'held' || probe.verdict === 'recent') {
+      await sleep(LockSettleMs)
+      probe = await probeLockFile(lockPath, repository.path)
+    }
+
+    if (
+      probe.verdict === 'gone' &&
+      retryAction !== undefined &&
+      claimLockRetry(lockPath)
+    ) {
+      record(probe, 'retried')
+      dispatcher
+        .performRetry(retryAction)
+        .catch(err => log.error('git lock: retry failed', err))
+      return null
+    }
+
+    if (
+      probe.ageMs !== null &&
+      canAutoClear(probe) &&
+      getAutoClearStaleLocks() &&
+      claimLockRetry(lockPath)
+    ) {
+      await removeLockFile(lockPath)
+      record(probe, 'auto-cleared')
+      dispatcher.setBanner({
+        type: BannerType.StaleLockCleared,
+        lockName: Path.basename(lockPath),
+        ageMs: probe.ageMs,
+        retried: retryAction !== undefined,
+      })
+      if (retryAction !== undefined) {
+        dispatcher
+          .performRetry(retryAction)
+          .catch(err => log.error('git lock: retry failed', err))
+      }
+      return null
+    }
+
+    record(probe, 'asked')
+    dispatcher.showPopup({
+      type: PopupType.GitLockFile,
+      repository,
+      probe,
+      operation,
+      retryAction,
+    })
+    return null
+  } catch (err) {
+    log.error('git lock: probing the lock failed', err)
+    return error
+  }
 }
 
 /**

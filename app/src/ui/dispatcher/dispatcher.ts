@@ -67,7 +67,10 @@ import { BranchesTab } from '../../models/branches-tab'
 import { CloneRepositoryTab } from '../../models/clone-repository-tab'
 import { CloningRepository } from '../../models/cloning-repository'
 import { Commit, ICommitContext, CommitOneLine } from '../../models/commit'
-import { ICommitMessage } from '../../models/commit-message'
+import {
+  DefaultCommitMessage,
+  ICommitMessage,
+} from '../../models/commit-message'
 import { DiffSelection, ImageDiffType, ITextDiff } from '../../models/diff'
 import { FetchType } from '../../models/fetch'
 import { GitHubRepository } from '../../models/github-repository'
@@ -2798,6 +2801,19 @@ export class Dispatcher {
         )
       case RetryActionType.PopStash:
         return this.popStash(retryAction.repository, retryAction.stashEntry)
+      case RetryActionType.Commit: {
+        const { repository, context } = retryAction
+        if (await this.commitIncludedChanges(repository, context)) {
+          // The commit box clears itself only after a commit it started, and
+          // takes a message from outside only when it's newer than what was
+          // typed (DefaultCommitMessage is timestamp 0); stamp it so it clears.
+          await this.setCommitMessage(repository, {
+            ...DefaultCommitMessage,
+            timestamp: Date.now(),
+          })
+        }
+        return
+      }
       default:
         return assertNever(retryAction, `Unknown retry action: ${retryAction}`)
     }

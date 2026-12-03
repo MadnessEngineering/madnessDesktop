@@ -19,6 +19,7 @@ import { SuccessfulSquash } from './successful-squash'
 import { SuccessBanner } from './success-banner'
 import { ConflictsFoundBanner } from './conflicts-found-banner'
 import { OSVersionNoLongerSupportedBanner } from './os-version-no-longer-supported-banner'
+import { StaleLockCleared } from './stale-lock-cleared-banner'
 
 export function renderBanner(
   banner: Banner,
@@ -171,6 +172,16 @@ export function renderBanner(
       )
     case BannerType.OSVersionNoLongerSupported:
       return <OSVersionNoLongerSupportedBanner onDismissed={onDismissed} />
+    case BannerType.StaleLockCleared:
+      return (
+        <StaleLockCleared
+          key="stale-lock-cleared"
+          lockName={banner.lockName}
+          ageMs={banner.ageMs}
+          retried={banner.retried}
+          onDismissed={onDismissed}
+        />
+      )
     default:
       return assertNever(banner, `Unknown popup type: ${banner}`)
   }

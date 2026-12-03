@@ -22,6 +22,7 @@ import {
   insufficientGitHubRepoPermissions,
   discardChangesHandler,
   secretScanningPushProtectionErrorHandler,
+  gitLockFileHandler,
 } from './dispatcher'
 import {
   AppStore,
@@ -349,6 +350,7 @@ dispatcher.registerErrorHandler(rebaseConflictsHandler)
 dispatcher.registerErrorHandler(refusedWorkflowUpdate)
 dispatcher.registerErrorHandler(discardChangesHandler)
 dispatcher.registerErrorHandler(secretScanningPushProtectionErrorHandler)
+dispatcher.registerErrorHandler(gitLockFileHandler)
 
 document.body.classList.add(`platform-${process.platform}`)
 

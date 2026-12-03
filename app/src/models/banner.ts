@@ -17,6 +17,7 @@ export enum BannerType {
   SuccessfulReorder = 'SuccessfulReorder',
   ConflictsFound = 'ConflictsFound',
   OSVersionNoLongerSupported = 'OSVersionNoLongerSupported',
+  StaleLockCleared = 'StaleLockCleared',
 }
 
 export type Banner =
@@ -122,3 +123,12 @@ export type Banner =
       readonly onOpenConflictsDialog: () => void
     }
   | { readonly type: BannerType.OSVersionNoLongerSupported }
+  | {
+      readonly type: BannerType.StaleLockCleared
+      /** The lock's name, e.g. `index.lock` */
+      readonly lockName: string
+      /** How long ago the lock was made */
+      readonly ageMs: number
+      /** Whether the operation that ran into it was run again */
+      readonly retried: boolean
+    }

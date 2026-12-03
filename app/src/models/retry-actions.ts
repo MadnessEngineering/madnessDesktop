@@ -4,6 +4,7 @@ import { Branch } from './branch'
 import { Commit, CommitOneLine, ICommitContext } from './commit'
 import { WorkingDirectoryFileChange } from './status'
 import { IStashEntry } from './stash-entry'
+import { assertNever } from '../lib/fatal-error'
 
 /** The types of actions that can be retried. */
 export enum RetryActionType {
@@ -20,6 +21,7 @@ export enum RetryActionType {
   Reorder,
   DiscardChanges,
   PopStash,
+  Commit,
 }
 
 /** The retriable actions and their associated data. */
@@ -92,3 +94,43 @@ export type RetryAction =
       repository: Repository
       stashEntry: IStashEntry
     }
+  | {
+      type: RetryActionType.Commit
+      repository: Repository
+      context: ICommitContext
+    }
+
+/** A user-friendly name for what a retry action does, e.g. 'cherry-pick'. */
+export function getRetryActionName(retryAction: RetryAction): string {
+  switch (retryAction.type) {
+    case RetryActionType.Checkout:
+      return 'checkout'
+    case RetryActionType.Pull:
+      return 'pull'
+    case RetryActionType.Merge:
+      return 'merge'
+    case RetryActionType.Rebase:
+      return 'rebase'
+    case RetryActionType.Clone:
+      return 'clone'
+    case RetryActionType.Fetch:
+      return 'fetch'
+    case RetryActionType.Push:
+      return 'push'
+    case RetryActionType.CherryPick:
+    case RetryActionType.CreateBranchForCherryPick:
+      return 'cherry-pick'
+    case RetryActionType.Squash:
+      return 'squash'
+    case RetryActionType.Reorder:
+      return 'reorder'
+    case RetryActionType.DiscardChanges:
+      return 'discard changes'
+    case RetryActionType.PopStash:
+      return 'restore stashed changes'
+    case RetryActionType.Commit:
+      return 'commit'
+    default:
+      return assertNever(retryAction, `Unknown retryAction: ${retryAction}`)
+  }
+}

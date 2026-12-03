@@ -30,6 +30,7 @@ export const PortableSettingKeys: ReadonlyArray<string> = [
   'show-reflog-tab',
   'enable-auto-switch-on-changes',
   'high-signal-notifications-enabled',
+  'auto-clear-stale-git-locks',
   // Terminal
   'terminal-open-on-startup',
   'terminal-font-size',

@@ -90,6 +90,10 @@ import {
   setHooksEnvEnabled,
 } from '../../lib/hooks/config'
 import {
+  getAutoClearStaleLocks,
+  setAutoClearStaleLocks,
+} from '../../lib/git/lock-file'
+import {
   enableCopilotSdkCommitMessageGeneration,
   enableLocalAISecuritySettings,
 } from '../../lib/feature-flag'
@@ -237,6 +241,8 @@ interface IPreferencesState {
   readonly groupChangesByFolder: boolean
 
   readonly selectedGitTabIndex?: number
+  /** Settings → Automation: delete stale git lock files unasked. */
+  readonly autoClearStaleLocks: boolean
   readonly enableGitHookEnv: boolean | undefined
   readonly cacheGitHookEnv: boolean | undefined
   readonly selectedGitHookEnvShell: string | undefined
@@ -341,6 +347,7 @@ export class Preferences extends React.Component<
       underlineLinks: this.props.underlineLinks,
       showDiffCheckMarks: this.props.showDiffCheckMarks,
       groupChangesByFolder: this.props.groupChangesByFolder,
+      autoClearStaleLocks: getAutoClearStaleLocks(),
       enableGitHookEnv: getHooksEnvEnabled(),
       cacheGitHookEnv: getCacheHooksEnv(),
       selectedGitHookEnvShell: getGitHookEnvShell(),
@@ -941,6 +948,8 @@ export class Preferences extends React.Component<
             onAutoSwitchOnChangesEnabledChanged={
               this.onAutoSwitchOnChangesEnabledChanged
             }
+            autoClearStaleLocks={this.state.autoClearStaleLocks}
+            onAutoClearStaleLocksChanged={this.onAutoClearStaleLocksChanged}
             onOpenHooks={this.onOpenHooksTab}
           />
         )
@@ -984,6 +993,10 @@ export class Preferences extends React.Component<
     autoSwitchOnChangesEnabled: boolean
   ) => {
     this.setState({ autoSwitchOnChangesEnabled })
+  }
+
+  private onAutoClearStaleLocksChanged = (autoClearStaleLocks: boolean) => {
+    this.setState({ autoClearStaleLocks })
   }
 
   private onWorktreesEnabledChanged = (worktreesEnabled: boolean) => {
@@ -1396,6 +1409,10 @@ export class Preferences extends React.Component<
 
       if (this.props.autoIgnoreConfig !== this.state.autoIgnoreConfig) {
         dispatcher.setAutoIgnoreConfig(this.state.autoIgnoreConfig)
+      }
+
+      if (this.state.autoClearStaleLocks !== getAutoClearStaleLocks()) {
+        setAutoClearStaleLocks(this.state.autoClearStaleLocks)
       }
 
       if (this.state.hooksPreferencesDirty) {

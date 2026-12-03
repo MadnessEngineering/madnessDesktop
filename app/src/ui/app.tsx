@@ -202,6 +202,7 @@ import { clamp } from '../lib/clamp'
 import { generateRepositoryListContextMenu } from './repositories-list/repository-list-item-context-menu'
 import * as ipcRenderer from '../lib/ipc-renderer'
 import { DiscardChangesRetryDialog } from './discard-changes/discard-changes-retry-dialog'
+import { GitLockFileDialog } from './git-lock-file/git-lock-file-dialog'
 import { PullRequestReview } from './notifications/pull-request-review'
 import { getRepositoryType } from '../lib/git'
 import { SSHUserPassword } from './ssh/ssh-user-password'
@@ -2960,6 +2961,19 @@ export class App extends React.Component<IAppProps, IAppState> {
               popup.onBegin,
               onPopupDismissedFn
             )}
+            onDismissed={onPopupDismissedFn}
+          />
+        )
+      }
+      case PopupType.GitLockFile: {
+        return (
+          <GitLockFileDialog
+            key="git-lock-file"
+            dispatcher={this.props.dispatcher}
+            repository={popup.repository}
+            probe={popup.probe}
+            operation={popup.operation}
+            retryAction={popup.retryAction}
             onDismissed={onPopupDismissedFn}
           />
         )

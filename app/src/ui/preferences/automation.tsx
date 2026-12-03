@@ -12,11 +12,18 @@ import {
 } from '../../models/chat-history-archive'
 import { loadArchiveLog, clearArchiveLog } from '../../lib/chat-history-archive'
 import { AutoIgnorePreferences } from './auto-ignore'
+import {
+  ILockLogEntry,
+  StaleLockAgeMs,
+  clearLockLog,
+  loadLockLog,
+} from '../../lib/git/lock-file'
+import { formatRelative } from '../../lib/format-relative'
 
 /**
  * Everything the app does by itself, in one tab (todo a8c1b611, Dan's pick):
- * Auto-Ignore, the Chat History Archive and auto-switch, each with its own
- * switch, plus the way to the agent hooks. The archive and auto-switch used to
+ * Auto-Ignore, the Chat History Archive, auto-switch and stale git lock
+ * clearing, each with its own switch, plus the way to the agent hooks. The archive and auto-switch used to
  * sit in Advanced; Auto-Ignore had a tab of its own.
  */
 interface IAutomationPreferencesProps {
@@ -28,12 +35,15 @@ interface IAutomationPreferencesProps {
   ) => void
   readonly autoSwitchOnChangesEnabled: boolean
   readonly onAutoSwitchOnChangesEnabledChanged: (enabled: boolean) => void
+  readonly autoClearStaleLocks: boolean
+  readonly onAutoClearStaleLocksChanged: (enabled: boolean) => void
   /** Switch the dialog to the Hooks tab. */
   readonly onOpenHooks: () => void
 }
 
 interface IAutomationPreferencesState {
   readonly archiveLog: ReadonlyArray<IChatHistoryArchiveLogEntry>
+  readonly lockLog: ReadonlyArray<ILockLogEntry>
 }
 
 export class AutomationPreferences extends React.Component<
@@ -42,11 +52,11 @@ export class AutomationPreferences extends React.Component<
 > {
   public constructor(props: IAutomationPreferencesProps) {
     super(props)
-    this.state = { archiveLog: [] }
+    this.state = { archiveLog: [], lockLog: [] }
   }
 
   public componentDidMount() {
-    this.setState({ archiveLog: loadArchiveLog() })
+    this.setState({ archiveLog: loadArchiveLog(), lockLog: loadLockLog() })
   }
 
   // ─── Auto-switch ───────────────────────────────────────────────────────────
@@ -212,6 +222,84 @@ export class AutomationPreferences extends React.Component<
     )
   }
 
+  // ─── Git lock files ────────────────────────────────────────────────────────
+
+  private onAutoClearStaleLocksChanged = (
+    event: React.FormEvent<HTMLInputElement>
+  ) => {
+    this.props.onAutoClearStaleLocksChanged(event.currentTarget.checked)
+  }
+
+  private onClearLockLog = () => {
+    clearLockLog()
+    this.setState({ lockLog: loadLockLog() })
+  }
+
+  private renderGitLockFiles() {
+    const staleSeconds = StaleLockAgeMs / 1000
+    // Newest first
+    const lockLog = [...this.state.lockLog].reverse()
+
+    return (
+      <div className="advanced-section">
+        <h2>Git Lock Files</h2>
+        <Checkbox
+          label="Delete stale lock files and retry by themselves"
+          value={
+            this.props.autoClearStaleLocks
+              ? CheckboxValue.On
+              : CheckboxValue.Off
+          }
+          onChange={this.onAutoClearStaleLocksChanged}
+          ariaDescribedBy="auto-clear-stale-locks-description"
+        />
+        <div
+          id="auto-clear-stale-locks-description"
+          className="git-settings-description"
+        >
+          <p>
+            When an operation fails because a lock file such as{' '}
+            <code>.git/index.lock</code> is in the way, no git process is
+            working in that repository, and the lock is more than {staleSeconds}{' '}
+            seconds old, delete it and run the operation again instead of
+            asking. A lock a running git process may own always asks.
+          </p>
+        </div>
+
+        {lockLog.length > 0 && (
+          <div className="git-lock-log">
+            <h3>Lock Log</h3>
+            <div
+              className="git-lock-log-list"
+              style={{ maxHeight: '200px', overflow: 'auto' }}
+            >
+              {lockLog.map((entry, index) => (
+                <div key={index} className="git-lock-log-entry">
+                  <div>
+                    {new Date(entry.timestamp).toLocaleString()} ·{' '}
+                    {entry.repository} · <strong>{entry.action}</strong>
+                  </div>
+                  <div>
+                    <code>{entry.lockPath}</code> ({entry.verdict}
+                    {entry.ageMs !== null
+                      ? `, made ${formatRelative(-entry.ageMs)}`
+                      : ''}
+                    )
+                  </div>
+                  <div>during {entry.operation}</div>
+                  {entry.holders.length > 0 && (
+                    <div>held by {entry.holders.join('; ')}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <Button onClick={this.onClearLockLog}>Clear Log</Button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   private renderHooks() {
     return (
       <div className="advanced-section">
@@ -236,6 +324,7 @@ export class AutomationPreferences extends React.Component<
         </div>
         {this.renderChatHistoryArchive()}
         {this.renderAutoSwitch()}
+        {this.renderGitLockFiles()}
         {this.renderHooks()}
       </DialogContent>
     )

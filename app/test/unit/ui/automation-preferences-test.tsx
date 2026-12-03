@@ -14,13 +14,14 @@ import {
   IChatHistoryArchiveConfig,
 } from '../../../src/models/chat-history-archive'
 
-// The Settings split from todo a8c1b611: Auto-Ignore, the Chat History Archive
-// and auto-switch share an Automation tab, the terminal has its own, and a
-// repository can say on or off to auto-ignore.
+// The Settings split from todo a8c1b611: Auto-Ignore, the Chat History Archive,
+// auto-switch and stale git lock clearing share an Automation tab, the
+// terminal has its own, and a repository can say on or off to auto-ignore.
 
 describe('Automation preferences', () => {
   function renderAutomation() {
     const archiveChanges: IChatHistoryArchiveConfig[] = []
+    const lockChanges: boolean[] = []
     let hooksOpened = 0
     render(
       <AutomationPreferences
@@ -33,10 +34,12 @@ describe('Automation preferences', () => {
         onChatHistoryArchiveConfigChanged={c => archiveChanges.push(c)}
         autoSwitchOnChangesEnabled={false}
         onAutoSwitchOnChangesEnabledChanged={() => {}}
+        autoClearStaleLocks={false}
+        onAutoClearStaleLocksChanged={enabled => lockChanges.push(enabled)}
         onOpenHooks={() => hooksOpened++}
       />
     )
-    return { archiveChanges, hooksOpened: () => hooksOpened }
+    return { archiveChanges, lockChanges, hooksOpened: () => hooksOpened }
   }
 
   it('holds Auto-Ignore, the Chat History Archive and the way to Hooks', () => {
@@ -55,6 +58,43 @@ describe('Automation preferences', () => {
     )
     assert.equal(archiveChanges.length, 1)
     assert.equal(archiveChanges[0].enabled, true)
+  })
+
+  it('switches stale lock clearing on through its own checkbox', () => {
+    const { lockChanges } = renderAutomation()
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Delete stale lock files and retry by themselves',
+      })
+    )
+    assert.deepEqual(lockChanges, [true])
+  })
+
+  it('shows the lock log, newest first', () => {
+    const entry = (timestamp: number, action: string) => ({
+      timestamp,
+      repository: 'madness_interactive',
+      lockPath: '/repo/.git/index.lock',
+      verdict: 'stale',
+      ageMs: 120_000,
+      operation: 'git commit -F -',
+      holders: [],
+      action,
+    })
+    localStorage.setItem(
+      'git-lock-log',
+      JSON.stringify([entry(1, 'asked'), entry(2, 'deleted')])
+    )
+    try {
+      renderAutomation()
+      assert.ok(screen.getByRole('heading', { name: 'Lock Log' }))
+      const actions = screen
+        .getAllByText(/^(asked|deleted)$/)
+        .map(e => e.textContent)
+      assert.deepEqual(actions, ['deleted', 'asked'])
+    } finally {
+      localStorage.removeItem('git-lock-log')
+    }
   })
 
   it('Open Hooks asks the dialog for the Hooks tab', () => {

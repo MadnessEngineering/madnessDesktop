@@ -4355,7 +4355,11 @@ export class AppStore extends TypedBaseStore<IAppState> {
             allowEmpty: state.allowEmptyCommit,
           }).catch(err => (aborted ? undefined : Promise.reject(err)))
         },
-        { gitContext: { kind: 'commit' }, repository }
+        {
+          gitContext: { kind: 'commit' },
+          repository,
+          retryAction: { type: RetryActionType.Commit, repository, context },
+        }
       )
 
       if (result !== undefined) {

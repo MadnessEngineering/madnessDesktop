@@ -1,0 +1,32 @@
+dialog#git-lock-file {
+  width: 500px;
+
+  .git-lock-file-holders {
+    margin: 0 0 var(--spacing) 0;
+    padding-left: var(--spacing-double);
+
+    li {
+      margin-bottom: var(--spacing-half);
+    }
+  }
+
+  .git-lock-file-pid,
+  .git-lock-file-hint {
+    color: var(--text-secondary-color);
+  }
+
+  .git-lock-file-error {
+    color: var(--error-color);
+  }
+
+  .git-lock-file-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .git-lock-file-delete-anyway {
+    color: var(--error-color);
+  }
+}

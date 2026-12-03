@@ -29,6 +29,7 @@ import { BypassReasonType } from '../ui/secret-scanning/bypass-push-protection-d
 import { TerminalOutput, TerminalOutputListener } from '../lib/git'
 import type { IBYOKModel, IBYOKProvider } from '../lib/copilot/byok'
 import { WorktreeEntry } from './worktree'
+import type { ILockProbe } from '../lib/git/lock-file'
 
 export enum PopupType {
   RenameBranch = 'RenameBranch',
@@ -129,6 +130,7 @@ export enum PopupType {
   BranchRemotePolicy = 'BranchRemotePolicy',
   RemoteBlocked = 'RemoteBlocked',
   RemotesManagement = 'RemotesManagement',
+  GitLockFile = 'GitLockFile',
 }
 
 interface IBasePopup {
@@ -596,5 +598,15 @@ export type PopupDetail =
         watchDir: string
         sourcePath: string
       }>
+    }
+  | {
+      /** A git operation failed on a lock file that's still in the way. */
+      type: PopupType.GitLockFile
+      repository: Repository
+      probe: ILockProbe
+      /** The git command that ran into the lock. */
+      operation: string
+      /** How to run the operation again, when it can be. */
+      retryAction?: RetryAction
     }
 export type Popup = IBasePopup & PopupDetail
