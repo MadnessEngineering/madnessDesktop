@@ -60,12 +60,7 @@ export function keyEventToAccelerator(event: KeyboardEvent): Keybinding | null {
   const key = event.key.toLowerCase()
 
   // Ignore pure modifier keypresses
-  if (
-    key === 'control' ||
-    key === 'shift' ||
-    key === 'alt' ||
-    key === 'meta'
-  ) {
+  if (key === 'control' || key === 'shift' || key === 'alt' || key === 'meta') {
     return null
   }
 
@@ -129,8 +124,7 @@ export function normalizeAccelerator(accelerator: Keybinding): string {
 
   // Sort modifiers by canonical order
   modifiers.sort(
-    (a, b) =>
-      ModifierOrder.indexOf(a as any) - ModifierOrder.indexOf(b as any)
+    (a, b) => ModifierOrder.indexOf(a as any) - ModifierOrder.indexOf(b as any)
   )
 
   return [...modifiers, primaryKey].join('+')
@@ -139,10 +133,7 @@ export function normalizeAccelerator(accelerator: Keybinding): string {
 /**
  * Compare two accelerator strings for equality (order-insensitive).
  */
-export function areAcceleratorsEqual(
-  a: Keybinding,
-  b: Keybinding
-): boolean {
+export function areAcceleratorsEqual(a: Keybinding, b: Keybinding): boolean {
   return normalizeAccelerator(a) === normalizeAccelerator(b)
 }
 
