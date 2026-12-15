@@ -17,3 +17,5 @@ gemoji
 *.md
 app/static/logos/prod/**/*.json
 app/static/logos/dev/**/*.json
+# Vendored from madness-sdk as is (script/sync-madness-spec.sh)
+app/src/lib/hotkeys/madness-shared-actions.json

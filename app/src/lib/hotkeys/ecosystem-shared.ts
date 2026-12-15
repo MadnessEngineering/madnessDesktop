@@ -21,6 +21,11 @@
  * Context naming alignment:
  * Desktop:     'global' | 'repository' | 'changes-tab' | 'history-tab' | 'diff-view'
  * Inventorium: 'global' | 'project-navigator' | 'mind-map' | 'settings'
+ *
+ * The cross-app source of truth is now madness-sdk's shared keybinding spec
+ * (madness-shared-actions.json here, refreshed by script/sync-madness-spec.sh):
+ * shared action ids, their default bindings, and the reserved keys, which
+ * isReservedBinding reads.
  */
 
 /**
@@ -31,7 +36,13 @@ export const EcosystemSharedBindings = {
   /** Open settings/preferences — both apps use CmdOrCtrl+, */
   openSettings: 'CmdOrCtrl+,',
 
-  /** Refresh current view */
+  /**
+   * Refresh current view. The shared spec's `refresh` is CmdOrCtrl+R and
+   * CmdOrCtrl+Shift+T is `reopen-closed-tab` (as in browsers). Desktop keeps
+   * Fetch, its nearest refresh, on CmdOrCtrl+Shift+T because CmdOrCtrl+R is
+   * Create / View Pull Request, as in GitHub Desktop; whether to move them is
+   * an open question (Omnispindle todo 7adb65b7).
+   */
   refresh: 'CmdOrCtrl+Shift+T',
 
   /** Quick search / filter */

@@ -1,4 +1,7 @@
 import { Keybinding } from './hotkey-types'
+// The Madness apps' shared keybinding spec (madness-sdk), vendored by
+// script/sync-madness-spec.sh: shared action ids and the reserved keys.
+import MadnessSharedActions from './madness-shared-actions.json'
 
 /**
  * Canonical modifier order for normalization.
@@ -42,15 +45,31 @@ const KeyNameMap: Record<string, string> = {
   insert: 'Insert',
 }
 
+export type MadnessPlatform = 'darwin' | 'win32' | 'linux'
+
+function currentPlatform(): MadnessPlatform {
+  return __DARWIN__ ? 'darwin' : __WIN32__ ? 'win32' : 'linux'
+}
+
 /**
- * Bindings that should never be overridden (OS-level shortcuts).
+ * Bindings that should never be overridden (OS-level shortcuts) on
+ * `platform`: the shared spec's reserved list (Quit, Alt+F4, app switching,
+ * and on macOS Hide, Minimize and Spotlight), normalized so modifier order
+ * doesn't matter.
  */
-const ReservedBindings = new Set([
-  'CmdOrCtrl+Q', // Quit (macOS)
-  'Alt+F4', // Close (Windows)
-  'CmdOrCtrl+Tab', // Switch tab (OS-level)
-  'CmdOrCtrl+Shift+Tab',
-])
+export function reservedBindingsFor(platform: MadnessPlatform): Set<string> {
+  return new Set(
+    MadnessSharedActions.reserved
+      .filter(
+        r =>
+          !('platforms' in r) ||
+          (r.platforms as ReadonlyArray<string>).includes(platform)
+      )
+      .map(r => normalizeAccelerator(r.binding))
+  )
+}
+
+const ReservedBindings = reservedBindingsFor(currentPlatform())
 
 /**
  * Convert a DOM KeyboardEvent to an Electron accelerator string.
