@@ -175,12 +175,18 @@ async function mcpCall(name, args) {
 // ---------- panel A: old per-prompt hook ----------
 
 async function oldHook(repo) {
+  // The hook sends each todo once per session and remembers what it sent in
+  // ~/.cache/claude-hooks/injected. A fresh session id and a throwaway memory
+  // folder show what a session's first prompt gets, and write nothing there.
   const py = `
-import sys, os, json, time
+import sys, os, json, time, tempfile
+from pathlib import Path
 sys.path.insert(0, ${JSON.stringify(HOOKS)})
 import user_prompt_submit as u
+import utils.injected_todos as seen
 from urllib.parse import urlparse
-p = u.detect_project(); t = time.time(); r = u.fetch_omnispindle_context(p)
+seen._DIR = Path(tempfile.mkdtemp()) / "injected"
+p = u.detect_project(); t = time.time(); r = u.fetch_omnispindle_context(p, "preload-sampler")
 uri = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
 print(json.dumps({"project": p, "text": r, "ms": int((time.time()-t)*1000),
   "dbHost": urlparse(uri).hostname, "dbName": os.getenv('MONGODB_DB', 'swarmonomicon')}))`
@@ -193,7 +199,7 @@ print(json.dumps({"project": p, "text": r, "ms": int((time.time()-t)*1000),
     notes: [
       `detect_project() -> "${d.project}" (expected "${projectFor(repo)}")`,
       `reads mongodb host ${d.dbHost}, db "${d.dbName}"`,
-      'fires on EVERY prompt',
+      'runs on every prompt; after the first it sends only new or changed todos (shown: the first prompt)',
       text ? '' : 'returned nothing (the hook would inject nothing)',
     ].filter(Boolean),
     ms: d.ms,
