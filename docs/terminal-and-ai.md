@@ -113,6 +113,24 @@ The hooks set the color by writing the same files `/color` does — Claude
 Code has no official hook setting for it. A Claude Code update could stop it
 working; if that happens, sessions simply keep the default color.
 
+### Other sessions in the same repo
+
+When several Claude Code sessions work in one repository, the hooks can tell
+each one about the others with every prompt: who was active in the last 30
+minutes, what they were last asked, and which files they edited. It helps
+parallel sessions avoid redoing each other's work.
+
+It needs `pymongo` and a running mongod, and it only runs while
+`mongo_logging` is on. Use the **Standard** tier or above: **Minimal** has no
+tool hooks, so it can show other sessions' prompts but not their edits. Madness Desktop's install sets
+`"mongo_logging": false`, so it's **off** until you turn that on in
+`~/.claude/hooks_config.json`. That also turns on the hooks' Mongo event
+logs, which store your prompts locally. `"session_neighbors": false` turns
+off just this block.
+
+It only sees sessions on the same machine, and only edits made with Claude's
+file-editing tools; edits made through shell commands aren't seen.
+
 ### Session-start work context
 
 The hooks can open each new Claude Code session with a short note on what
