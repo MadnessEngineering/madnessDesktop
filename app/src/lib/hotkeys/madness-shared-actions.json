@@ -19,6 +19,9 @@
     { "id": "select-tab-8", "label": "Tab 8", "category": "navigation", "defaultBinding": "CmdOrCtrl+8" },
     { "id": "select-tab-9", "label": "Tab 9", "category": "navigation", "defaultBinding": "CmdOrCtrl+9" },
     { "id": "focus-address", "label": "Open Location", "category": "navigation", "defaultBinding": "CmdOrCtrl+L" },
+    { "id": "next-tab", "label": "Next Tab", "category": "navigation", "defaultBinding": "Ctrl+PageDown", "darwinDefaultBinding": "Ctrl+Tab" },
+    { "id": "previous-tab", "label": "Previous Tab", "category": "navigation", "defaultBinding": "Ctrl+PageUp", "darwinDefaultBinding": "Ctrl+Shift+Tab" },
+    { "id": "new-window", "label": "New Window", "category": "navigation", "defaultBinding": "CmdOrCtrl+N" },
 
     { "id": "refresh", "label": "Refresh", "category": "view", "defaultBinding": "CmdOrCtrl+R" },
     { "id": "zoom-in", "label": "Zoom In", "category": "view", "defaultBinding": "CmdOrCtrl+=" },

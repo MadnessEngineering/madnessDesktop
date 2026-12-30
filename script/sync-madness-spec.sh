@@ -7,7 +7,7 @@
 #
 # https://github.com/MadnessEngineering/madness-sdk/blob/main/spec/README.md
 set -eu
-REV="${1:-c5ec2e67adb142ec89717523cb21af6cc428a98e}"
+REV="${1:-e5368092051daf0aef65dcf8ca6531b62c670430}"
 DEST="$(dirname "$0")/../app/src/lib/hotkeys/madness-shared-actions.json"
 curl -fsSL "https://raw.githubusercontent.com/MadnessEngineering/madness-sdk/${REV}/spec/shared-actions.json" -o "$DEST"
 echo "madness-shared-actions.json <- madness-sdk ${REV}"

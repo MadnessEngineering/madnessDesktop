@@ -122,6 +122,8 @@ export class Keybindings extends React.Component<
             </div>
           )}
 
+          {this.renderSharedNote()}
+
           <div className="keybindings-list">
             {CategoryOrder.map(cat => this.renderCategory(cat))}
           </div>
@@ -144,9 +146,7 @@ export class Keybindings extends React.Component<
           className="keybinding-category-header"
           onClick={() => this.toggleCategory(category)}
         >
-          <span className="category-chevron">
-            {isExpanded ? '▾' : '▸'}
-          </span>
+          <span className="category-chevron">{isExpanded ? '▾' : '▸'}</span>
           <span className="category-label">{CategoryLabels[category]}</span>
           <span className="category-count">{actions.length}</span>
         </div>
@@ -160,10 +160,36 @@ export class Keybindings extends React.Component<
     )
   }
 
+  /**
+   * The shared layer: what it is, where it lives, and anything wrong with it.
+   */
+  private renderSharedNote() {
+    const { hotkeyStore } = this.props
+    const path = hotkeyStore.getSharedPath()
+    if (!path) {
+      return null
+    }
+    return (
+      <div className="keybindings-shared-note">
+        Shortcuts marked{' '}
+        <span className="keybinding-shared-badge">all apps</span> come from{' '}
+        {path}, which every Madness app reads (Tinker, Shellomancy). Share sends
+        one there; a binding set here wins over it.
+        {hotkeyStore.getSharedProblems().map(problem => (
+          <div key={problem} className="keybindings-shared-problem">
+            ⚠ {problem}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   private renderAction(def: ActionDefinition) {
     const { hotkeyStore } = this.props
     const binding = hotkeyStore.getEffectiveBinding(def.id)
     const hasOverride = hotkeyStore.hasOverride(def.id)
+    const source = hotkeyStore.getSource(def.id)
+    const shareable = hotkeyStore.isShareable(def.id)
     const isEditing = this.state.editingActionId === def.id
 
     if (isEditing) {
@@ -185,31 +211,71 @@ export class Keybindings extends React.Component<
     const valueClass = hasOverride
       ? 'keybinding-value modified'
       : binding
-        ? 'keybinding-value'
-        : 'keybinding-value unbound'
+      ? 'keybinding-value'
+      : 'keybinding-value unbound'
 
     return (
       <div key={def.id} className="keybinding-row">
         <div className="keybinding-action-label">{def.label}</div>
+        {source === 'shared' && (
+          <div className="keybinding-shared-badge">all apps</div>
+        )}
         <div className="keybinding-context-badge">{def.context}</div>
-        <div
-          className={valueClass}
-          onClick={() => this.startEditing(def.id)}
-        >
+        <div className={valueClass} onClick={() => this.startEditing(def.id)}>
           {displayBinding}
         </div>
+        {shareable && (
+          <button
+            type="button"
+            className="keybinding-share-button"
+            data-action-id={def.id}
+            data-shared={source === 'shared' ? 'yes' : 'no'}
+            onClick={this.onShareClick}
+          >
+            {source === 'shared' ? 'Unshare' : 'Share'}
+          </button>
+        )}
         {hasOverride && (
           <button
             type="button"
             className="keybinding-reset-button"
             onClick={() => this.onResetBinding(def.id)}
-            title="Reset to default"
+            title={
+              shareable
+                ? 'Forget Desktop’s own shortcut: back to the shared one, or the default'
+                : 'Reset to default'
+            }
           >
             ↺
           </button>
         )}
       </div>
     )
+  }
+
+  /**
+   * Share: this shortcut in every Madness app (the shared file), and Desktop
+   * follows it. Unshare: out of the shared file, every app back to its own.
+   */
+  private onShareClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const { actionId, shared } = event.currentTarget.dataset
+    if (!actionId) {
+      return
+    }
+    try {
+      if (shared === 'yes') {
+        await this.props.hotkeyStore.unshareBinding(actionId)
+      } else {
+        await this.props.hotkeyStore.shareBinding(actionId)
+      }
+    } catch (e) {
+      this.setState({
+        conflictLabel: `Couldn’t change the shared shortcut: ${
+          (e as Error).message
+        }`,
+      })
+      this.clearConflictAfterDelay()
+    }
   }
 
   private getFilteredActions(category: ActionCategory): ActionDefinition[] {
@@ -252,12 +318,15 @@ export class Keybindings extends React.Component<
     const conflicts = this.props.hotkeyStore.setBinding(actionId, binding)
     if (conflicts.length > 0) {
       const otherActions = conflicts[0].actions.filter(id => id !== actionId)
-      const otherDef = otherActions.length > 0
-        ? ActionDefinitionMap.get(otherActions[0])
-        : null
+      const otherDef =
+        otherActions.length > 0
+          ? ActionDefinitionMap.get(otherActions[0])
+          : null
       if (otherDef) {
         this.setState({
-          conflictLabel: `"${ActionDefinitionMap.get(actionId)?.label ?? actionId}" conflicts with "${otherDef.label}"`,
+          conflictLabel: `"${
+            ActionDefinitionMap.get(actionId)?.label ?? actionId
+          }" conflicts with "${otherDef.label}"`,
           editingActionId: null,
         })
         this.clearConflictAfterDelay()
@@ -284,7 +353,11 @@ export class Keybindings extends React.Component<
   }
 
   private onResetAll = () => {
-    if (!window.confirm('Reset all keybindings to defaults? This cannot be undone.')) {
+    if (
+      !window.confirm(
+        'Reset all keybindings to defaults? This cannot be undone.'
+      )
+    ) {
       return
     }
     this.props.hotkeyStore.resetAll()

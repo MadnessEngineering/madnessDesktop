@@ -5,8 +5,17 @@ import {
   HotkeyOverridesMap,
   Keybinding,
 } from './hotkey-types'
-import { DefaultActionDefinitions, ActionDefinitionMap } from './default-bindings'
+import {
+  DefaultActionDefinitions,
+  ActionDefinitionMap,
+} from './default-bindings'
 import { normalizeAccelerator, areAcceleratorsEqual } from './accelerator-utils'
+import {
+  readSharedLayer,
+  sharedIdFor,
+  sharedKeybindingsPath,
+  writeSharedBinding,
+} from './shared-keybindings'
 
 const StorageKey = 'hotkey-overrides'
 
@@ -28,18 +37,43 @@ export function getGlobalHotkeyStore(): HotkeyStore {
   return globalHotkeyStore
 }
 
+/** Where an action's binding comes from. */
+export type BindingSource = 'app' | 'shared' | 'default'
+
 /**
- * Manages hotkey bindings: merges defaults with user overrides,
- * persists to localStorage, and detects conflicts.
+ * Manages hotkey bindings: Desktop's defaults, then the shared layer every
+ * Madness app reads (~/.madness/keybindings.json, its shared actions), then
+ * Desktop's own overrides (localStorage), which win. Detects conflicts.
  */
 export class HotkeyStore {
   private overrides: HotkeyOverridesMap = {}
+  private shared: HotkeyOverridesMap = {}
+  private sharedProblems: ReadonlyArray<string> = []
   private effectiveBindings: Map<string, Keybinding | null> = new Map()
   private listeners: Array<() => void> = []
 
-  constructor() {
+  /** Settles once the shared layer has been read the first time. */
+  public readonly ready: Promise<void>
+
+  /** `sharedPath`: the shared file (null: no shared layer; tests). */
+  public constructor(
+    private readonly sharedPath: string | null = sharedKeybindingsPath()
+  ) {
     this.load()
     this.recompute()
+    // The shared layer arrives a moment later (file reads are async here);
+    // listeners hear about it like any change.
+    this.ready = this.reloadShared().then(
+      () => undefined,
+      () => undefined
+    )
+    // Another app (or a hand edit) may change the shared file: look again
+    // when Desktop comes back to the front.
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('focus', () => {
+        this.reloadShared()
+      })
+    }
   }
 
   /**
@@ -48,6 +82,34 @@ export class HotkeyStore {
   private load(): void {
     const stored = getObject<HotkeyOverridesMap>(StorageKey)
     this.overrides = stored ?? {}
+  }
+
+  /**
+   * Read the shared file again; recompute and tell listeners if it changed
+   * anything. Answers whether it did.
+   */
+  public async reloadShared(): Promise<boolean> {
+    const layer = await readSharedLayer(this.sharedPath)
+    const changed =
+      JSON.stringify(layer.overrides) !== JSON.stringify(this.shared) ||
+      JSON.stringify(layer.problems) !== JSON.stringify(this.sharedProblems)
+    this.shared = layer.overrides
+    this.sharedProblems = layer.problems
+    if (changed) {
+      this.recompute()
+      this.notifyListeners()
+    }
+    return changed
+  }
+
+  /** What was wrong with the shared file, if anything. */
+  public getSharedProblems(): ReadonlyArray<string> {
+    return this.sharedProblems
+  }
+
+  /** The shared file's path (null: none). */
+  public getSharedPath(): string | null {
+    return this.sharedPath
   }
 
   /**
@@ -67,10 +129,50 @@ export class HotkeyStore {
     for (const def of DefaultActionDefinitions) {
       if (def.id in this.overrides) {
         this.effectiveBindings.set(def.id, this.overrides[def.id])
+      } else if (def.id in this.shared) {
+        this.effectiveBindings.set(def.id, this.shared[def.id])
       } else {
         this.effectiveBindings.set(def.id, def.defaultBinding)
       }
     }
+  }
+
+  /** Where an action's binding comes from: Desktop, every app, or default. */
+  public getSource(id: ActionID): BindingSource {
+    if (id in this.overrides) {
+      return 'app'
+    }
+    return id in this.shared ? 'shared' : 'default'
+  }
+
+  /** Is this one of the shared actions every Madness app has? */
+  public isShareable(id: ActionID): boolean {
+    return sharedIdFor(id) !== undefined
+  }
+
+  /**
+   * Use this action's current binding in every Madness app: write it to the
+   * shared file and drop Desktop's own override (so Desktop follows the
+   * shared one too).
+   */
+  public async shareBinding(id: ActionID): Promise<void> {
+    await writeSharedBinding(id, this.getEffectiveBinding(id), this.sharedPath)
+    delete this.overrides[id]
+    setObject(StorageKey, this.overrides)
+    await this.reloadShared()
+    this.recompute()
+    this.notifyListeners()
+  }
+
+  /**
+   * Take this action out of the shared file: every app that doesn't set it
+   * itself goes back to its own default.
+   */
+  public async unshareBinding(id: ActionID): Promise<void> {
+    await writeSharedBinding(id, undefined, this.sharedPath)
+    await this.reloadShared()
+    this.recompute()
+    this.notifyListeners()
   }
 
   /**
@@ -131,7 +233,8 @@ export class HotkeyStore {
   }
 
   /**
-   * Reset a single action to its default binding.
+   * Forget Desktop's own binding for an action: back to the shared one, or
+   * the default.
    */
   public resetBinding(id: ActionID): void {
     delete this.overrides[id]
